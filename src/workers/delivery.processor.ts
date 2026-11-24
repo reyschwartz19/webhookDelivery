@@ -1,32 +1,61 @@
 import prisma from "../lib/prisma.js"
 import { sendWebhook } from "./webhook.sender.js"
 
+const MAX_ATTEMPTS = 10
+const RETRY_DELAY_MS = 30_000
+
+
 export const processDelivery = async(deliveryId: string)=>{
     const result = await sendWebhook(deliveryId)
     
     return await prisma.$transaction(async(tx)=>{
+        
+
+        const delivery = await tx.delivery.findUnique({
+            where: {
+                deliveryId
+            },
+            select: {
+                status: true,
+                attemptCount: true
+            }
+        })
+
+        if(!delivery || delivery.status !== "PROCESSING"){
+            throw new Error("Delivery no longer processing")
+        }
+
+        const newAttemptCount = delivery.attemptCount + 1
+
+        let status: "DELIVERED" | "PENDING" | "FAILED"
+        let nextAttemptAt: Date | null = null
+
+        if(result.success){
+            status = "DELIVERED"
+        } else if(newAttemptCount >= MAX_ATTEMPTS){
+            status = "FAILED"
+        } else {
+            status = "PENDING"
+            nextAttemptAt = new Date(Date.now() + RETRY_DELAY_MS)
+        }
 
         const updated = await tx.delivery.updateMany({
             where: {
                 deliveryId,
-                status: "PROCESSING"
+                status: "PROCESSING",
+                attemptCount: delivery.attemptCount
             },
-            data: result.success
-              ? {
-                status: "DELIVERED",
+            data:  {
+                status,
+                nextAttemptAt,
                 attemptCount: {
                     increment: 1
                 },
-                nextAttemptAt: null
-              }
-              : {
-                attemptCount: {
-                    increment: 1
-                }
+                
               }
         })
         if(updated.count !== 1){
-            throw new Error("Delivery is no longer processing")
+            throw new Error("Delivery state changed during processsing")
         }
 
         await tx.deliveryAttempt.create({
@@ -36,5 +65,7 @@ export const processDelivery = async(deliveryId: string)=>{
                 error: result.error
             }
         })
+
+        
     })
 }
