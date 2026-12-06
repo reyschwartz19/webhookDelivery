@@ -12,7 +12,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "test:db:migrate": "dotenv -e .env.test -- prisma migrate deploy",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "worker:dev": "tsx src/workers/worker.ts"
   },
   "keywords": [],
   "author": "",
