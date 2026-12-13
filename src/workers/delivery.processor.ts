@@ -73,7 +73,7 @@ export const processDelivery = async(
               }
         })
         if(updated.count !== 1){
-            throw new Error("Delivery state changed during processsing")
+            throw new Error("Delivery claim no longer current")
         }
 
         await tx.deliveryAttempt.create({
