@@ -63,6 +63,8 @@ model Delivery {
     createdAt    DateTime @default(now())
     attemptCount Int      @default(0)
     nextAttemptAt DateTime?
+    leaseExpiresAt DateTime?
+    claimToken String?
 
     event            Event             @relation(fields: [eventId], references: [eventId])
     endpoint         Endpoint          @relation(fields: [endpointId], references: [endpointId])
@@ -72,6 +74,7 @@ model Delivery {
     @@index([endpointId])
     @@index([status, nextAttemptAt])
     @@unique([eventId, endpointId])
+    @@index([status, leaseExpiresAt])
 }
 
 model DeliveryAttempt {

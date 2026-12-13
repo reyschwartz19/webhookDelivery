@@ -22,7 +22,14 @@ export const runWorker = async(signal?: AbortSignal)=>{
                 continue
             }
 
-            await processDelivery(delivery.deliveryId)
+            if(!delivery.claimToken){
+                throw new Error("Claimed delivery has no claim token")
+            }
+
+            await processDelivery(
+                delivery.deliveryId,
+                delivery.claimToken
+            )
 
         }catch(error){
             console.error("Worker error:", error)

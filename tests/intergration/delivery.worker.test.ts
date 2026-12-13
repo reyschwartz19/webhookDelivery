@@ -111,4 +111,42 @@ describe("Delivery cliam intergration", ()=>{
         
         
         })
+        it("Checks if worker can reclaim an expired delivery", async()=>{
+            await createEndpoint(
+                 "https://example.webhook.com",
+                 ["payment.completed"],
+                 user.userId
+                )
+                
+                await publishEvent(user.userId, {
+                   type: "payment.completed",
+                   payload: {
+                   paymentId: "pay_123",
+                   amount: 5000
+                }
+                })
+
+                const firstClaim = await claimNextDelivery()
+
+                expect(firstClaim).not.toBeNull()
+                expect(firstClaim?.status).toBe("PROCESSING")
+                expect(firstClaim?.claimToken).toEqual(expect.any(String))
+
+                await prisma.delivery.update({
+                    where: {
+                        deliveryId: firstClaim!.deliveryId
+                    },
+                    data: {
+                        leaseExpiresAt: new Date(Date.now() - 1000)
+                    }
+                })
+
+                const secondClaim = await claimNextDelivery()
+
+                expect(secondClaim).not.toBeNull()
+                expect(secondClaim?.deliveryId).toBe(firstClaim?.deliveryId)
+                expect(secondClaim?.status).toBe("PROCESSING")
+                expect(secondClaim?.claimToken).not.toBe(firstClaim?.claimToken)
+                expect(secondClaim?.leaseExpiresAt!.getTime()).toBeGreaterThan(Date.now())
+        })
 })

@@ -5,7 +5,22 @@ const MAX_ATTEMPTS = 10
 const RETRY_DELAY_MS = 30_000
 
 
-export const processDelivery = async(deliveryId: string)=>{
+export const processDelivery = async(
+    deliveryId: string,
+    claimToken: string
+)=>{
+
+    const currentClaim = await prisma.delivery.findFirst({
+        where: {
+            deliveryId,
+            status: "PROCESSING",
+            claimToken
+        }
+    })
+
+    if(!currentClaim){
+        return
+    }
     const result = await sendWebhook(deliveryId)
     
     return await prisma.$transaction(async(tx)=>{
@@ -13,7 +28,7 @@ export const processDelivery = async(deliveryId: string)=>{
 
         const delivery = await tx.delivery.findUnique({
             where: {
-                deliveryId
+                deliveryId,
             },
             select: {
                 status: true,
@@ -43,7 +58,8 @@ export const processDelivery = async(deliveryId: string)=>{
             where: {
                 deliveryId,
                 status: "PROCESSING",
-                attemptCount: delivery.attemptCount
+                attemptCount: delivery.attemptCount,
+                claimToken
             },
             data:  {
                 status,
@@ -51,6 +67,8 @@ export const processDelivery = async(deliveryId: string)=>{
                 attemptCount: {
                     increment: 1
                 },
+                claimToken: null,
+                leaseExpiresAt: null
                 
               }
         })
